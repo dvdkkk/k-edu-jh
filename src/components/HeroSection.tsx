@@ -23,6 +23,76 @@ interface HeroSectionProps {
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApplication, onOpenCalculator }) => {
+  const [dynamicDuration, setDynamicDuration] = React.useState<string>(COURSE_SUMMARY.duration);
+
+  React.useEffect(() => {
+    const fetchSchedule = async () => {
+      try {
+        const response = await fetch('https://docs.google.com/spreadsheets/d/1qGjGea8cKHfza8-TKSY7KCivIjKYZiRngCgSWeMZ2OA/export?format=csv&gid=0');
+        if (!response.ok) return;
+        const text = await response.text();
+        
+        // Robust CSV Parser handling quoted fields, commas, and newlines
+        const rows: string[][] = [];
+        let currentRow: string[] = [];
+        let currentVal = '';
+        let inQuotes = false;
+
+        for (let i = 0; i < text.length; i++) {
+          const char = text[i];
+          const nextChar = text[i + 1];
+
+          if (char === '"') {
+            if (inQuotes && nextChar === '"') {
+              currentVal += '"';
+              i++;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (char === ',' && !inQuotes) {
+            currentRow.push(currentVal.trim());
+            currentVal = '';
+          } else if ((char === '\r' && nextChar === '\n') || char === '\n' || char === '\r') {
+            if (char === '\r' && nextChar === '\n') {
+              i++;
+            }
+            if (!inQuotes) {
+              currentRow.push(currentVal.trim());
+              rows.push(currentRow);
+              currentRow = [];
+              currentVal = '';
+            } else {
+              currentVal += '\n';
+            }
+          } else {
+            currentVal += char;
+          }
+        }
+        if (currentVal || currentRow.length > 0) {
+          currentRow.push(currentVal.trim());
+          rows.push(currentRow);
+        }
+
+        // Row 8 is index 7, Column D is index 3
+        if (rows.length > 7) {
+          const row8 = rows[7];
+          if (row8.length > 3) {
+            let val = row8[3];
+            if (val.startsWith('"') && val.endsWith('"')) {
+              val = val.slice(1, -1);
+            }
+            if (val && val.length > 0) {
+              setDynamicDuration(val);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch schedule from Google Sheets:', err);
+      }
+    };
+
+    fetchSchedule();
+  }, []);
   return (
     <section id="hero" className="relative pt-28 pb-16 md:pt-36 md:pb-24 overflow-hidden w-full max-w-full">
       {/* AI Chip Tech Background Image & Edge Blending */}
@@ -108,7 +178,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApplication, onO
                   </div>
                   <div>
                     <span className="text-xs font-medium text-gray-400 block">개강일정</span>
-                    <span className="text-sm font-bold text-white">{COURSE_SUMMARY.duration}</span>
+                    <span className="text-sm font-bold text-white whitespace-pre-line">{dynamicDuration}</span>
                   </div>
                 </div>
 
